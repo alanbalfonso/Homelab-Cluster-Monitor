@@ -194,10 +194,37 @@ const getSummary = async (req, res) => {
     }
 };
 
+/**
+ * Obtener últimas N métricas globales con nombre de host (Admin)
+ */
+const getRecentMetrics = async (req, res) => {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 500);
+    try {
+        const result = await pool.query(
+            `SELECT m.*, cn.hostname
+             FROM metrics m
+             JOIN cluster_nodes cn ON m.host_id = cn.host_id
+             WHERE cn.deleted_at IS NULL
+             ORDER BY m.timestamp DESC
+             LIMIT $1`,
+            [limit]
+        );
+        res.json({
+            success: true,
+            count: result.rows.length,
+            data: result.rows
+        });
+    } catch (error) {
+        console.error('Error obteniendo métricas recientes:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+};
+
 module.exports = {
     insertMetrics,
     insertManualMetrics,
     getLatestMetrics,
     getNodeHistory,
-    getSummary
+    getSummary,
+    getRecentMetrics
 };

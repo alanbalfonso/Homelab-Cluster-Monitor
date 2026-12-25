@@ -43,8 +43,11 @@ const updateMetricsInterval = (req, res) => {
     });
 };
 
+const getMetricsIntervalMs = () => metricsIntervalMs;
+
 module.exports = {
     getMetricsInterval,
+    getMetricsIntervalMs,
     updateMetricsInterval,
     MIN_INTERVAL_MS,
     MAX_INTERVAL_MS

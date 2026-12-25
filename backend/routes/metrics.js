@@ -1,20 +1,18 @@
 const express = require('express');
 const router = express.Router();
 const metricsController = require('../controllers/metricsController');
+const { requireAuth } = require('../middleware/authMiddleware');
 
-// POST /api/metrics - Insertar métricas desde simuladores
+// POST /api/metrics - Insertar métricas desde agentes o simuladores
 router.post('/', metricsController.insertMetrics);
 
-// POST /api/metrics/manual - Insertar métricas manualmente
-router.post('/manual', metricsController.insertManualMetrics);
-
-// GET /api/metrics/latest - Últimas métricas de todos los nodos
+// Rutas públicas para observatorio
 router.get('/latest', metricsController.getLatestMetrics);
-
-// GET /api/metrics/history/:host_id - Historial de un nodo
 router.get('/history/:host_id', metricsController.getNodeHistory);
-
-// GET /api/metrics/summary - Resumen 24h
 router.get('/summary', metricsController.getSummary);
+
+// Rutas administrativas protegidas
+router.post('/manual', requireAuth, metricsController.insertManualMetrics);
+router.get('/recent', requireAuth, metricsController.getRecentMetrics);
 
 module.exports = router;
