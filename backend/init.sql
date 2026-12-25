@@ -29,8 +29,25 @@ CREATE TABLE IF NOT EXISTS metrics (
     FOREIGN KEY (host_id) REFERENCES cluster_nodes(host_id) ON DELETE CASCADE
 );
 
-CREATE INDEX idx_metrics_host_timestamp ON metrics(host_id, timestamp DESC);
-CREATE INDEX idx_metrics_timestamp ON metrics(timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_metrics_host_timestamp ON metrics(host_id, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_metrics_timestamp ON metrics(timestamp DESC);
+
+-- Tabla de administradores con verificación por correo
+CREATE TABLE IF NOT EXISTS admin_users (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    is_verified BOOLEAN DEFAULT FALSE,
+    verification_code VARCHAR(10),
+    verification_token VARCHAR(128),
+    verification_expires_at TIMESTAMP,
+    reset_code VARCHAR(10),
+    reset_expires_at TIMESTAMP,
+    role VARCHAR(20) DEFAULT 'admin',
+    last_login_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 
 -- Insertar nodos del cluster homelab
 INSERT INTO cluster_nodes (host_id, hostname, location, cpu_cores, ram_total_gb, disk_total_gb, os) VALUES
@@ -60,7 +77,9 @@ SELECT DISTINCT ON (m.host_id)
     m.network_out_mbps,
     m.uptime_hours,
     m.timestamp,
-    cn.status
+    cn.status,
+    cn.disk_total_gb,
+    cn.os
 FROM metrics m
 JOIN cluster_nodes cn ON m.host_id = cn.host_id
 WHERE cn.deleted_at IS NULL
