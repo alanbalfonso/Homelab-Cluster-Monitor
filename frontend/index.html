@@ -3,93 +3,550 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Homelab Cluster Monitor</title>
+    <title>HCM // Homelab Cluster Monitor</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0" />
 </head>
 <body>
-    <div class="container">
-        <!-- Header -->
-        <header class="header">
-            <div class="logo">
-                <div class="logo-icon">
-                    <span class="material-symbols-rounded">dns</span>
-                </div>
-                <div>
-                    <h1>Homelab Cluster Monitor</h1>
-                    <p class="subtitle">Sistema de Monitoreo en Tiempo Real</p>
-                </div>
-            </div>
-            <div class="header-stats">
-                <div class="stat-card">
-                    <span class="stat-label">Nodos Activos</span>
-                    <span class="stat-value" id="activeNodes">0</span>
-                </div>
-                <div class="stat-card">
-                    <span class="stat-label">Métricas Totales</span>
-                    <span class="stat-value" id="totalMetrics">0</span>
-                </div>
-                <div class="stat-card">
-                    <span class="stat-label">CPU Promedio</span>
-                    <span class="stat-value" id="avgCpu">0%</span>
-                </div>
-                <div class="stat-card">
-                    <span class="stat-label">Temp Promedio</span>
-                    <span class="stat-value" id="avgTemp">0°C</span>
-                </div>
-            </div>
-        </header>
+    <a href="#main-content" class="skip-link">Saltar al contenido principal</a>
 
-        <!-- Controls -->
-        <div class="controls">
-            <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    <span style="font-size: 12px; color: #94a3b8;">Refresco del panel:</span>
-                    <select onchange="changeAutoRefreshInterval(this.value)" style="padding: 6px 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0;">
-                        <option value="2000">Cada 2s</option>
-                        <option value="5000" selected>Cada 5s</option>
-                        <option value="10000">Cada 10s</option>
+    <!-- Topbar Técnica Estilo Consola -->
+    <header class="topbar" role="banner">
+        <div class="topbar-inner">
+            <div class="brand-group">
+                <div class="terminal-prompt" aria-label="Homelab Cluster Monitor">
+                    <span class="prompt-user">hcm@homelab</span><span class="prompt-sep">:~$</span>
+                    <span class="prompt-cmd">./cluster --watch</span>
+                </div>
+                <div class="live-indicator" id="liveIndicator" role="status" aria-live="polite">
+                    <span class="live-dot" id="liveDot" aria-hidden="true"></span>
+                    <span class="live-label" id="liveLabel">LIVE</span>
+                    <span class="live-meta" id="liveLatency">--ms</span>
+                </div>
+            </div>
+
+            <nav class="nav-tabs" role="tablist" aria-label="Vistas del observatorio">
+                <button
+                    type="button"
+                    class="nav-tab is-active"
+                    id="tab-rack"
+                    role="tab"
+                    aria-selected="true"
+                    aria-controls="panel-rack"
+                    data-tab="rack">
+                    <span class="tab-idx">01</span> RACK LIVE
+                </button>
+                <button
+                    type="button"
+                    class="nav-tab"
+                    id="tab-admin"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="panel-admin"
+                    data-tab="admin">
+                    <span class="tab-idx">02</span>
+                    <span id="adminTabLabel">GESTIÓN RACK</span>
+                    <span class="lock-tag" id="adminLockBadge" aria-label="Requiere autenticación">LOCK</span>
+                </button>
+                <button
+                    type="button"
+                    class="nav-tab"
+                    id="tab-db"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="panel-db"
+                    data-tab="db">
+                    <span class="tab-idx">03</span>
+                    <span>REGISTROS DB</span>
+                    <span class="lock-tag" id="dbLockBadge" aria-label="Requiere autenticación">LOCK</span>
+                </button>
+            </nav>
+
+            <div class="topbar-actions">
+                <div class="control-inline">
+                    <label for="uiRefreshSelect" class="sr-only">Frecuencia de refresco del panel</label>
+                    <span class="control-prefix" aria-hidden="true">POLL</span>
+                    <select id="uiRefreshSelect" class="select-compact" aria-label="Intervalo de refresco visual">
+                        <option value="2000">2s</option>
+                        <option value="5000" selected>5s</option>
+                        <option value="10000">10s</option>
+                        <option value="0">Pausa</option>
                     </select>
                 </div>
-                <div style="font-size: 12px; color: #94a3b8;">
-                    Intervalo de simulación global: <span id="simulationInterval">-</span>
-                </div>
-            </div>
-            <div class="last-update" style="display: flex; align-items: center; gap: 16px;">
-                <span>Última actualización: <span id="lastUpdate">Nunca</span></span>
-                <a href="/database" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; background: #1e293b; color: #38bdf8; text-decoration: none; border: 1px solid #0284c7; font-size: 12px; font-weight: 500;">
-                    <span class="material-symbols-rounded" style="font-size: 16px;">database</span> Base de Datos
-                </a>
+
+                <span class="sync-clock" id="lastUpdateClock" title="Última sincronización">--:--:--</span>
+
+                <button type="button" class="btn-auth" id="authTriggerBtn">
+                    <span class="auth-dot" id="authDot" aria-hidden="true"></span>
+                    <span id="authBtnLabel">ACCESO ADMIN</span>
+                </button>
             </div>
         </div>
+    </header>
 
-        <!-- Nodes Grid -->
-        <div class="nodes-grid" id="nodesGrid">
-            <!-- Los nodos se cargarán dinámicamente aquí -->
-        </div>
-
-        <!-- Details Modal -->
-        <div class="modal" id="detailsModal">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2 id="modalTitle">Detalles del Nodo</h2>
-                    <button class="modal-close" onclick="closeModal()">&times;</button>
+    <main id="main-content" class="app-shell">
+        <!-- =========================================================
+             TAB 01: OBSERVATORIO PÚBLICO (RACK LIVE + BENTO + INSPECTOR)
+             ========================================================= -->
+        <section id="panel-rack" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-rack">
+            <!-- Banda Bento de Telemetría Global -->
+            <section class="bento-strip" aria-label="Resumen global del cluster">
+                <div class="bento-cell">
+                    <div class="bento-k">NODOS ONLINE</div>
+                    <div class="bento-v">
+                        <span id="bentoNodesOnline">0</span><span class="bento-dim">/<span id="bentoNodesTotal">0</span></span>
+                    </div>
+                    <div class="bento-sub" id="bentoClusterState">ESTADO: INICIALIZANDO</div>
                 </div>
-                <div class="modal-body" id="modalBody">
-                    <!-- Contenido dinámico -->
+
+                <div class="bento-cell">
+                    <div class="bento-k">CARGA CLUSTER (CPU)</div>
+                    <div class="bento-v"><span id="bentoCpuAvg">0.0</span><span class="bento-unit">%</span></div>
+                    <div class="bento-bar" aria-hidden="true">
+                        <div class="bento-bar-fill" id="bentoCpuBar" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="bento-cell">
+                    <div class="bento-k">MEMORIA AGREGADA</div>
+                    <div class="bento-v">
+                        <span id="bentoRamUsed">0.0</span><span class="bento-dim">/<span id="bentoRamTotal">0</span> GB</span>
+                    </div>
+                    <div class="bento-sub" id="bentoRamPct">0.0% ASIGNADA</div>
+                </div>
+
+                <div class="bento-cell">
+                    <div class="bento-k">TERMOMETRÍA RACK</div>
+                    <div class="bento-v"><span id="bentoTempAvg">0.0</span><span class="bento-unit">°C</span></div>
+                    <div class="bento-sub" id="bentoTempMax">MAX: --°C</div>
+                </div>
+
+                <div class="bento-cell">
+                    <div class="bento-k">TRÁFICO RED &amp; MUESTRAS</div>
+                    <div class="bento-v bento-net">
+                        <span class="net-in">↓ <span id="bentoNetIn">0.0</span></span>
+                        <span class="net-out">↑ <span id="bentoNetOut">0.0</span></span>
+                        <span class="bento-unit">Mbps</span>
+                    </div>
+                    <div class="bento-sub"><span id="bentoTotalMetrics">0</span> REGISTROS EN BD</div>
+                </div>
+            </section>
+
+            <!-- Workspace Maestro-Detalle -->
+            <div class="workspace-grid">
+                <!-- Columna Izquierda: Chasis Rack 1U/2U -->
+                <div class="rack-column">
+                    <div class="panel-header">
+                        <div class="panel-title-group">
+                            <h1 class="panel-title">HARDWARE RACK // UNIDADES ACTIVAS</h1>
+                            <span class="panel-badge" id="simModeBadge">SIMULADOR: --</span>
+                        </div>
+                        <div class="panel-meta">
+                            <span>Modo lectura · Selecciona una unidad para inspeccionar</span>
+                        </div>
+                    </div>
+
+                    <div id="rackList" class="rack-list" role="list" aria-label="Nodos del cluster en el rack">
+                        <div class="empty-state">Conectando con telemetría del cluster...</div>
+                    </div>
+                </div>
+
+                <!-- Columna Derecha: Inspector Técnico + Consola de Eventos -->
+                <aside class="inspector-column" aria-label="Inspector técnico de nodo">
+                    <div class="inspector-card">
+                        <div class="inspector-head">
+                            <div>
+                                <div class="inspector-eyebrow">INSPECTOR DE TELEMETRÍA</div>
+                                <h2 class="inspector-title" id="inspectorHostname">Selecciona un nodo</h2>
+                                <div class="inspector-sub" id="inspectorMeta">---</div>
+                            </div>
+                            <span class="status-pill" id="inspectorStatus">--</span>
+                        </div>
+
+                        <div class="inspector-specs" id="inspectorSpecs">
+                            <div class="spec-item"><span>CORES</span><strong id="specCores">--</strong></div>
+                            <div class="spec-item"><span>RAM</span><strong id="specRam">--</strong></div>
+                            <div class="spec-item"><span>DISCO</span><strong id="specDisk">--</strong></div>
+                            <div class="spec-item"><span>UPTIME</span><strong id="specUptime">--</strong></div>
+                        </div>
+
+                        <div class="charts-stack" id="inspectorCharts">
+                            <div class="chart-box">
+                                <div class="chart-head">
+                                    <span>HISTÓRICO CPU (%)</span>
+                                    <span class="chart-stat" id="chartCpuStat">--</span>
+                                </div>
+                                <div class="chart-svg-wrap" id="chartCpu"></div>
+                            </div>
+
+                            <div class="chart-box">
+                                <div class="chart-head">
+                                    <span>HISTÓRICO MEMORIA (%)</span>
+                                    <span class="chart-stat" id="chartRamStat">--</span>
+                                </div>
+                                <div class="chart-svg-wrap" id="chartRam"></div>
+                            </div>
+
+                            <div class="chart-box">
+                                <div class="chart-head">
+                                    <span>HISTÓRICO TEMPERATURA (°C)</span>
+                                    <span class="chart-stat" id="chartTempStat">--</span>
+                                </div>
+                                <div class="chart-svg-wrap" id="chartTemp"></div>
+                            </div>
+                        </div>
+
+                        <div class="avg24-box" id="inspector24h">
+                            <div class="avg24-title">COMPARATIVA 24 HORAS</div>
+                            <div class="avg24-grid">
+                                <div><span>CPU AVG</span><strong id="avg24Cpu">--</strong></div>
+                                <div><span>RAM AVG</span><strong id="avg24Ram">--</strong></div>
+                                <div><span>TEMP MIN/MAX</span><strong id="avg24Temp">--</strong></div>
+                                <div><span>MUESTRAS</span><strong id="avg24Samples">--</strong></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Consola de Eventos en Vivo -->
+                    <div class="console-card">
+                        <div class="console-head">
+                            <span>EVENT STREAM // CLUSTER LOG</span>
+                            <button type="button" class="btn-ghost-xs" id="clearLogBtn">LIMPIAR</button>
+                        </div>
+                        <div class="console-body" id="eventConsole" role="log" aria-live="polite">
+                            <div class="log-line"><span class="log-ts">[INIT]</span> Esperando primer ciclo de telemetría...</div>
+                        </div>
+                    </div>
+                </aside>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             TAB 02: PANEL DE ADMINISTRADOR - GESTIÓN DE RACK
+             ========================================================= -->
+        <section id="panel-admin" class="tab-panel" role="tabpanel" aria-labelledby="tab-admin" hidden>
+            <div class="admin-banner">
+                <div>
+                    <div class="inspector-eyebrow">CONSOLA DE OPERACIÓN PROTEGIDA</div>
+                    <h1 class="panel-title">ADMINISTRACIÓN DEL CLUSTER &amp; RACK</h1>
+                </div>
+                <div class="admin-user-chip" id="adminUserChip">Operador autenticado</div>
+            </div>
+
+            <div class="admin-grid">
+                <!-- Montar Nuevo Nodo -->
+                <div class="panel-box">
+                    <div class="box-head">
+                        <h2>MONTAR NUEVA UNIDAD EN EL RACK</h2>
+                        <span class="box-tag">POST /api/nodes</span>
+                    </div>
+                    <form id="addNodeForm" class="form-grid">
+                        <div class="field">
+                            <label for="newHostId">Host ID *</label>
+                            <input type="text" id="newHostId" placeholder="mini-pc-06" required autocomplete="off">
+                        </div>
+                        <div class="field">
+                            <label for="newHostname">Hostname *</label>
+                            <input type="text" id="newHostname" placeholder="HomeServer-Zeta" required autocomplete="off">
+                        </div>
+                        <div class="field">
+                            <label for="newLocation">Ubicación Física</label>
+                            <input type="text" id="newLocation" value="Rack Secundario - U06">
+                        </div>
+                        <div class="field">
+                            <label for="newOs">Sistema Operativo</label>
+                            <select id="newOs">
+                                <option value="Ubuntu 22.04 LTS">Ubuntu 22.04 LTS</option>
+                                <option value="Ubuntu 24.04 LTS">Ubuntu 24.04 LTS</option>
+                                <option value="Debian 12">Debian 12</option>
+                                <option value="Raspberry Pi OS">Raspberry Pi OS</option>
+                                <option value="Alpine Linux">Alpine Linux</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="newCpuCores">Núcleos CPU</label>
+                            <input type="number" id="newCpuCores" value="4" min="1" max="128" required>
+                        </div>
+                        <div class="field">
+                            <label for="newRam">RAM Total (GB)</label>
+                            <input type="number" id="newRam" value="8" min="1" max="1024" required>
+                        </div>
+                        <div class="field">
+                            <label for="newDisk">Disco Total (GB)</label>
+                            <input type="number" id="newDisk" value="256" min="16" max="16384" required>
+                        </div>
+                        <div class="field field-action">
+                            <button type="submit" class="btn-primary">MONTAR NODO</button>
+                        </div>
+                    </form>
+                    <div id="addNodeFeedback" class="inline-feedback" aria-live="polite"></div>
+                </div>
+
+                <!-- Control de Motor + Inyección Manual -->
+                <div class="admin-side-stack">
+                    <div class="panel-box">
+                        <div class="box-head">
+                            <h2>MOTOR DE TELEMETRÍA</h2>
+                            <span class="box-tag">SIMULADOR</span>
+                        </div>
+                        <div class="control-row">
+                            <div class="field" style="flex:1;">
+                                <label for="simIntervalSelect">Intervalo global de generación</label>
+                                <select id="simIntervalSelect">
+                                    <option value="2000">Cada 2 segundos (Rápido)</option>
+                                    <option value="5000">Cada 5 segundos (Estándar)</option>
+                                    <option value="10000">Cada 10 segundos</option>
+                                    <option value="15000">Cada 15 segundos</option>
+                                    <option value="30000">Cada 30 segundos</option>
+                                    <option value="60000">Cada 60 segundos</option>
+                                </select>
+                            </div>
+                            <button type="button" class="btn-secondary" id="applySimIntervalBtn">APLICAR</button>
+                        </div>
+                        <div id="simIntervalFeedback" class="inline-feedback" aria-live="polite"></div>
+                    </div>
+
+                    <div class="panel-box">
+                        <div class="box-head">
+                            <h2>INYECCIÓN DE MUESTRA MANUAL</h2>
+                            <span class="box-tag">TEST</span>
+                        </div>
+                        <form id="manualMetricForm" class="form-grid-compact">
+                            <div class="field">
+                                <label for="manualHostId">Nodo destino</label>
+                                <select id="manualHostId" required></select>
+                            </div>
+                            <div class="field">
+                                <label for="manualCpu">CPU (%)</label>
+                                <input type="number" id="manualCpu" min="0" max="100" step="0.1" value="64.5" required>
+                            </div>
+                            <div class="field">
+                                <label for="manualRam">RAM (GB)</label>
+                                <input type="number" id="manualRam" min="0.1" max="512" step="0.1" value="6.2" required>
+                            </div>
+                            <div class="field">
+                                <label for="manualTemp">Temp (°C)</label>
+                                <input type="number" id="manualTemp" min="10" max="110" step="0.1" value="58.0" required>
+                            </div>
+                            <div class="field field-action">
+                                <button type="submit" class="btn-secondary">ENVIAR MUESTRA</button>
+                            </div>
+                        </form>
+                        <div id="manualMetricFeedback" class="inline-feedback" aria-live="polite"></div>
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <!-- Charts Section -->
-        <div class="charts-section">
-            <h2>Resumen del Cluster (Últimas 24h)</h2>
-            <div class="summary-grid" id="summaryGrid">
-                <!-- Resumen de 24h se cargará aquí -->
+            <!-- Tabla de Inventario Completo -->
+            <div class="panel-box">
+                <div class="box-head">
+                    <h2>INVENTARIO COMPLETO DEL CLUSTER</h2>
+                    <button type="button" class="btn-ghost-xs" id="refreshInventoryBtn">ACTUALIZAR LISTA</button>
+                </div>
+                <div class="table-scroll">
+                    <table class="data-table" id="inventoryTable">
+                        <thead>
+                            <tr>
+                                <th>HOST ID</th>
+                                <th>HOSTNAME</th>
+                                <th>UBICACIÓN</th>
+                                <th>HARDWARE</th>
+                                <th>SO</th>
+                                <th>ESTADO</th>
+                                <th class="text-right">ACCIONES</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inventoryBody">
+                            <tr><td colspan="7" class="empty-cell">Cargando inventario...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             TAB 03: PANEL DE ADMINISTRADOR - REGISTROS DE BASE DE DATOS
+             ========================================================= -->
+        <section id="panel-db" class="tab-panel" role="tabpanel" aria-labelledby="tab-db" hidden>
+            <div class="admin-banner">
+                <div>
+                    <div class="inspector-eyebrow">AUDITORÍA Y EXPLORACIÓN POSTGRESQL</div>
+                    <h1 class="panel-title">REGISTROS CRUDOS DE BASE DE DATOS</h1>
+                </div>
+                <div class="db-actions-bar">
+                    <button type="button" class="btn-ghost-xs" id="exportJsonBtn">EXPORTAR JSON</button>
+                    <button type="button" class="btn-ghost-xs" id="exportCsvBtn">EXPORTAR CSV</button>
+                </div>
+            </div>
+
+            <div class="panel-box">
+                <div class="db-toolbar">
+                    <div class="db-dataset-tabs" role="group" aria-label="Seleccionar tabla o vista">
+                        <button type="button" class="chip-btn is-active" data-dataset="latest">latest_metrics</button>
+                        <button type="button" class="chip-btn" data-dataset="recent">metrics (últimas 100)</button>
+                        <button type="button" class="chip-btn" data-dataset="summary">metrics_24h_avg</button>
+                        <button type="button" class="chip-btn" data-dataset="nodes">cluster_nodes</button>
+                        <button type="button" class="chip-btn" data-dataset="users">admin_users</button>
+                    </div>
+                    <div class="db-search-group">
+                        <label for="dbSearchInput" class="sr-only">Filtrar registros</label>
+                        <input type="search" id="dbSearchInput" placeholder="Filtrar por host, IP, correo...">
+                        <button type="button" class="btn-secondary" id="refreshDbBtn">RECARGAR</button>
+                    </div>
+                </div>
+
+                <div class="db-meta-line" id="dbMetaLine">0 registros cargados</div>
+
+                <div class="table-scroll">
+                    <table class="data-table" id="dbInspectorTable">
+                        <thead id="dbTableHead"></thead>
+                        <tbody id="dbTableBody">
+                            <tr><td class="empty-cell">Selecciona un conjunto de datos</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- =========================================================
+         MODAL DE AUTENTICACIÓN (LOGIN / REGISTRO / OTP / RESET)
+         ========================================================= -->
+    <div id="authModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="authModalTitle" hidden>
+        <div class="modal-dialog">
+            <div class="modal-head">
+                <div>
+                    <div class="inspector-eyebrow">CONTROL DE ACCESO // SMTP VERIFICADO</div>
+                    <h2 id="authModalTitle">Acceso de Administrador</h2>
+                </div>
+                <button type="button" class="modal-close-btn" id="closeAuthModalBtn" aria-label="Cerrar ventana de acceso">✕</button>
+            </div>
+
+            <div class="modal-body">
+                <!-- Vista: Iniciar Sesión -->
+                <form id="loginForm" class="auth-view">
+                    <div class="field">
+                        <label for="loginEmail">Correo electrónico</label>
+                        <input type="email" id="loginEmail" placeholder="operador@homelab.dev" required autocomplete="email">
+                    </div>
+                    <div class="field">
+                        <label for="loginPassword">Contraseña</label>
+                        <input type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password">
+                    </div>
+                    <button type="submit" class="btn-primary btn-full">INICIAR SESIÓN</button>
+                    <div class="auth-links">
+                        <button type="button" class="link-btn" data-auth-view="register">Crear cuenta de operador</button>
+                        <button type="button" class="link-btn" data-auth-view="forgot">¿Olvidaste tu contraseña?</button>
+                    </div>
+                </form>
+
+                <!-- Vista: Registro -->
+                <form id="registerForm" class="auth-view" hidden>
+                    <div class="field">
+                        <label for="regName">Nombre completo</label>
+                        <input type="text" id="regName" placeholder="Nombre del operador" required minlength="2" autocomplete="name">
+                    </div>
+                    <div class="field">
+                        <label for="regEmail">Correo electrónico (recibirá código de confirmación)</label>
+                        <input type="email" id="regEmail" placeholder="tucorreo@dominio.com" required autocomplete="email">
+                    </div>
+                    <div class="field">
+                        <label for="regPassword">Contraseña (mínimo 8 caracteres)</label>
+                        <input type="password" id="regPassword" placeholder="••••••••" required minlength="8" autocomplete="new-password">
+                    </div>
+                    <button type="submit" class="btn-primary btn-full">REGISTRAR Y ENVIAR CÓDIGO</button>
+                    <div class="auth-links">
+                        <button type="button" class="link-btn" data-auth-view="login">Ya tengo cuenta</button>
+                        <button type="button" class="link-btn" data-auth-view="verify">Tengo un código pendiente</button>
+                    </div>
+                </form>
+
+                <!-- Vista: Confirmación OTP por Correo -->
+                <form id="verifyForm" class="auth-view" hidden>
+                    <p class="auth-desc">
+                        Introduce el código de <strong>6 dígitos</strong> enviado a tu bandeja de entrada (revisa también Spam/Promociones).
+                    </p>
+                    <div class="field">
+                        <label for="verifyEmail">Correo electrónico</label>
+                        <input type="email" id="verifyEmail" required autocomplete="email">
+                    </div>
+                    <div class="field">
+                        <label for="verifyCode">Código de confirmación (6 dígitos)</label>
+                        <input type="text" id="verifyCode" class="otp-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required autocomplete="one-time-code">
+                    </div>
+                    <button type="submit" class="btn-primary btn-full">CONFIRMAR CORREO Y ENTRAR</button>
+                    <div class="auth-links">
+                        <button type="button" class="link-btn" id="resendCodeBtn">Reenviar código</button>
+                        <button type="button" class="link-btn" data-auth-view="login">Volver al inicio de sesión</button>
+                    </div>
+                </form>
+
+                <!-- Vista: Solicitar Recuperación de Contraseña -->
+                <form id="forgotForm" class="auth-view" hidden>
+                    <p class="auth-desc">
+                        Te enviaremos un código de 6 dígitos para restablecer tu contraseña.
+                    </p>
+                    <div class="field">
+                        <label for="forgotEmail">Correo electrónico registrado</label>
+                        <input type="email" id="forgotEmail" required autocomplete="email">
+                    </div>
+                    <button type="submit" class="btn-primary btn-full">ENVIAR CÓDIGO DE RECUPERACIÓN</button>
+                    <div class="auth-links">
+                        <button type="button" class="link-btn" data-auth-view="login">Volver al inicio de sesión</button>
+                        <button type="button" class="link-btn" data-auth-view="reset">Ya tengo el código</button>
+                    </div>
+                </form>
+
+                <!-- Vista: Restablecer Contraseña -->
+                <form id="resetForm" class="auth-view" hidden>
+                    <div class="field">
+                        <label for="resetEmail">Correo electrónico</label>
+                        <input type="email" id="resetEmail" required autocomplete="email">
+                    </div>
+                    <div class="field">
+                        <label for="resetCode">Código recibido (6 dígitos)</label>
+                        <input type="text" id="resetCode" class="otp-input" inputmode="numeric" maxlength="6" placeholder="000000" required>
+                    </div>
+                    <div class="field">
+                        <label for="resetNewPassword">Nueva contraseña (mínimo 8 caracteres)</label>
+                        <input type="password" id="resetNewPassword" minlength="8" required autocomplete="new-password">
+                    </div>
+                    <button type="submit" class="btn-primary btn-full">ACTUALIZAR CONTRASEÑA</button>
+                    <div class="auth-links">
+                        <button type="button" class="link-btn" data-auth-view="login">Volver al inicio de sesión</button>
+                    </div>
+                </form>
+
+                <div id="authFeedback" class="auth-feedback" role="alert" aria-live="assertive"></div>
             </div>
         </div>
     </div>
 
+    <!-- =========================================================
+         MODAL ACCESIBLE DE CONFIRMACIÓN (ELIMINACIÓN PERMANENTE)
+         ========================================================= -->
+    <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" hidden>
+        <div class="modal-dialog modal-dialog-sm">
+            <div class="modal-head">
+                <h2 id="confirmTitle">Confirmar acción destructiva</h2>
+                <button type="button" class="modal-close-btn" id="closeConfirmBtn" aria-label="Cancelar">✕</button>
+            </div>
+            <div class="modal-body">
+                <p id="confirmMessage" class="auth-desc"></p>
+                <div class="confirm-actions">
+                    <button type="button" class="btn-secondary" id="confirmCancelBtn">CANCELAR</button>
+                    <button type="button" class="btn-danger" id="confirmProceedBtn">CONFIRMAR</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast de notificaciones globales -->
+    <div id="toastRegion" class="toast-region" role="status" aria-live="polite"></div>
+
+    <script src="js/api.js"></script>
     <script src="app.js"></script>
 </body>
 </html>
