@@ -1,13 +1,13 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: backend
+  name: hcm-app
   namespace: hcm
 spec:
   selector:
-    app: hcm-backend
+    app: hcm-app
   ports:
     - name: http
-      port: 3000
+      port: 80
       targetPort: 3000
   type: ClusterIP

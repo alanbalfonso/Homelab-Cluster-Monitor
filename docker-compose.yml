@@ -38,6 +38,14 @@ services:
       ENABLE_SIMULATOR: ${ENABLE_SIMULATOR:-true}
       METRICS_INTERVAL: ${METRICS_INTERVAL:-5000}
       FRONTEND_PATH: /app/frontend
+      JWT_SECRET: ${JWT_SECRET:-hcm_homelab_jwt_secret_key_2026_secure}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-24h}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     ports:
       - "${PORT:-3000}:3000"
       - "8080:3000" # Compatibilidad: acceso directo tanto por puerto 3000 como por 8080

@@ -3,16 +3,8 @@ namespace:
   name: homelab-cluster-monitor
 
 images:
-  backend:
-    repository: hcm-backend
-    tag: latest
-    pullPolicy: IfNotPresent
-  frontend:
-    repository: hcm-frontend
-    tag: latest
-    pullPolicy: IfNotPresent
-  simulator:
-    repository: hcm-simulator
+  app:
+    repository: hcm-app
     tag: latest
     pullPolicy: IfNotPresent
   postgres:
@@ -20,16 +12,12 @@ images:
     tag: 15-alpine
     pullPolicy: IfNotPresent
 
-backend:
-  replicas: 1
-  service:
-    port: 3000
-
-frontend:
+app:
   replicas: 1
   service:
     type: NodePort
     port: 80
+    targetPort: 3000
     nodePort: 30080
 
 postgres:
@@ -48,20 +36,21 @@ config:
   POSTGRES_DB: homelab_monitor
   POSTGRES_USER: admin
   PORT: "3000"
-  NODE_ENV: development
-  BACKEND_URL: http://backend:3000
-  METRICS_INTERVAL: "30000"
+  NODE_ENV: production
+  ENABLE_SIMULATOR: "true"
+  METRICS_INTERVAL: "5000"
+  JWT_EXPIRES_IN: "24h"
+  APP_BASE_URL: "http://localhost:3000"
+  SMTP_HOST: "smtp.gmail.com"
+  SMTP_PORT: "587"
+  SMTP_FROM: ""
 
 secrets:
   DB_PASSWORD: admin123
   POSTGRES_PASSWORD: admin123
-
-simulators:
-  - hostId: mini-pc-01
-  - hostId: mini-pc-02
-  - hostId: mini-pc-03
-  - hostId: mini-pc-04
-  - hostId: mini-pc-05
+  JWT_SECRET: cambia_este_secreto_seguro
+  SMTP_USER: ""
+  SMTP_PASS: ""
 
 postgresInitSql: |
   -- Create HCM database schema
@@ -95,8 +84,24 @@ postgresInitSql: |
       FOREIGN KEY (host_id) REFERENCES cluster_nodes(host_id) ON DELETE CASCADE
   );
 
-  CREATE INDEX idx_metrics_host_timestamp ON metrics(host_id, timestamp DESC);
-  CREATE INDEX idx_metrics_timestamp ON metrics(timestamp DESC);
+  CREATE INDEX IF NOT EXISTS idx_metrics_host_timestamp ON metrics(host_id, timestamp DESC);
+  CREATE INDEX IF NOT EXISTS idx_metrics_timestamp ON metrics(timestamp DESC);
+
+  CREATE TABLE IF NOT EXISTS admin_users (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(100) NOT NULL,
+      email VARCHAR(255) UNIQUE NOT NULL,
+      password_hash VARCHAR(255) NOT NULL,
+      is_verified BOOLEAN DEFAULT FALSE,
+      verification_code VARCHAR(10),
+      verification_token VARCHAR(128),
+      verification_expires_at TIMESTAMP,
+      reset_code VARCHAR(10),
+      reset_expires_at TIMESTAMP,
+      role VARCHAR(20) DEFAULT 'admin',
+      last_login_at TIMESTAMP,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
 
   INSERT INTO cluster_nodes (host_id, hostname, location, cpu_cores, ram_total_gb, disk_total_gb, os) VALUES
       ('mini-pc-01', 'HomeServer-Alpha', 'Rack Principal - Nivel 1', 8, 16, 512, 'Ubuntu 22.04 LTS'),
@@ -124,7 +129,9 @@ postgresInitSql: |
       m.network_out_mbps,
       m.uptime_hours,
       m.timestamp,
-      cn.status
+      cn.status,
+      cn.disk_total_gb,
+      cn.os
   FROM metrics m
   JOIN cluster_nodes cn ON m.host_id = cn.host_id
   WHERE cn.deleted_at IS NULL

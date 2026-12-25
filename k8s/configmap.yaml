@@ -11,6 +11,11 @@ data:
   POSTGRES_DB: homelab_monitor
   POSTGRES_USER: admin
   PORT: "3000"
-  NODE_ENV: development
-  BACKEND_URL: http://backend:3000
-  METRICS_INTERVAL: "30000"
+  NODE_ENV: production
+  ENABLE_SIMULATOR: "true"
+  METRICS_INTERVAL: "5000"
+  JWT_EXPIRES_IN: "24h"
+  APP_BASE_URL: "http://localhost:3000"
+  SMTP_HOST: "smtp.gmail.com"
+  SMTP_PORT: "587"
+  SMTP_FROM: ""

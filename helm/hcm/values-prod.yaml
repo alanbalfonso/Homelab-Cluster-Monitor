@@ -3,16 +3,8 @@ namespace:
   name: homelab-cluster-monitor
 
 images:
-  backend:
-    repository: alanbalfonso/hcm-backend
-    tag: latest
-    pullPolicy: IfNotPresent
-  frontend:
-    repository: alanbalfonso/hcm-frontend
-    tag: latest
-    pullPolicy: IfNotPresent
-  simulator:
-    repository: alanbalfonso/hcm-simulator
+  app:
+    repository: alanbalfonso/hcm-app
     tag: latest
     pullPolicy: IfNotPresent
   postgres:
@@ -20,14 +12,12 @@ images:
     tag: 15-alpine
     pullPolicy: IfNotPresent
 
-backend:
-  replicas: 2
-
-frontend:
+app:
   replicas: 2
   service:
     type: LoadBalancer
     port: 80
+    targetPort: 3000
 
 postgres:
   replicas: 1

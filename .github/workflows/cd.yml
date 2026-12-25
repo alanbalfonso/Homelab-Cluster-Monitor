@@ -54,5 +54,5 @@ jobs:
             -n ${{ env.K8S_NAMESPACE }} \
             --create-namespace \
             -f helm/hcm/values-prod.yaml \
-            --set images.backend.repository=${{ env.DOCKERHUB_USERNAME }}/hcm-app \
-            --set images.backend.tag=${{ steps.vars.outputs.IMAGE_TAG }}
+            --set images.app.repository=${{ env.DOCKERHUB_USERNAME }}/hcm-app \
+            --set images.app.tag=${{ steps.vars.outputs.IMAGE_TAG }}
