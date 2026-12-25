@@ -10,9 +10,9 @@ router.post('/', metricsController.insertMetrics);
 router.get('/latest', metricsController.getLatestMetrics);
 router.get('/history/:host_id', metricsController.getNodeHistory);
 router.get('/summary', metricsController.getSummary);
+router.get('/recent', metricsController.getRecentMetrics);
 
 // Rutas administrativas protegidas
 router.post('/manual', requireAuth, metricsController.insertManualMetrics);
-router.get('/recent', requireAuth, metricsController.getRecentMetrics);
 
 module.exports = router;

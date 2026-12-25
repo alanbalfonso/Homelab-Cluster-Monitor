@@ -195,19 +195,42 @@ const getSummary = async (req, res) => {
 };
 
 /**
- * Obtener últimas N métricas globales con nombre de host (Admin)
+ * Obtener últimas N métricas globales de nodos activos (opcionalmente filtradas por host_id)
  */
 const getRecentMetrics = async (req, res) => {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 500);
+    const hostId = req.query.host_id ? String(req.query.host_id).trim() : null;
     try {
+        const params = [limit];
+        let hostFilter = '';
+        if (hostId) {
+            params.push(hostId);
+            hostFilter = 'AND m.host_id = $2';
+        }
         const result = await pool.query(
-            `SELECT m.*, cn.hostname
+            `SELECT
+                m.id,
+                m.host_id,
+                cn.hostname,
+                cn.location,
+                cn.os,
+                m.cpu_usage,
+                m.ram_used_gb,
+                m.ram_usage_percent,
+                m.temperature,
+                m.disk_used_gb,
+                m.disk_usage_percent,
+                m.network_in_mbps,
+                m.network_out_mbps,
+                m.uptime_hours,
+                m.timestamp
              FROM metrics m
              JOIN cluster_nodes cn ON m.host_id = cn.host_id
              WHERE cn.deleted_at IS NULL
+               ${hostFilter}
              ORDER BY m.timestamp DESC
              LIMIT $1`,
-            [limit]
+            params
         );
         res.json({
             success: true,

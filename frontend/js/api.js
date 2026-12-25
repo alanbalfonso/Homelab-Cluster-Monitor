@@ -99,7 +99,11 @@ const api = {
         getHistory: (hostId, limit = 40) =>
             api.get(`/metrics/history/${encodeURIComponent(hostId)}?limit=${limit}`),
         getSummary: () => api.get('/metrics/summary'),
-        getRecent: (limit = 100) => api.get(`/metrics/recent?limit=${limit}`),
+        getRecent: (limit = 200, hostId = '') => {
+            const params = new URLSearchParams({ limit: String(limit) });
+            if (hostId) params.set('host_id', hostId);
+            return api.get(`/metrics/recent?${params.toString()}`);
+        },
         insertManual: (data) => api.post('/metrics/manual', data)
     },
 

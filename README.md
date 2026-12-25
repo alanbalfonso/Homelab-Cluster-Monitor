@@ -11,14 +11,14 @@ Observatorio de telemetría en tiempo real para clusters de mini PCs y servidore
   - Banda Bento superior con estado global del cluster, carga CPU promedio, memoria agregada, termometría (`AVG / MAX °C`), tráfico total de red (`↓ IN / ↑ OUT Mbps`) y contador de registros.
   - Unidades de rack 1U/2U con LEDs físicos de estado, especificaciones de hardware, comparativa `Δ vs 24h` y micrográficas sparkline SVG sin dependencias externas.
   - Inspector técnico lateral con gráficas históricas SVG (`CPU`, `RAM`, `Temperatura`) y consola de eventos del cluster en vivo (`EVENT STREAM`).
+  - Exportación directa de logs de métricas importantes de las simulaciones en **JSON** y **CSV**, con alcance configurable (`Cluster completo` o `Nodo seleccionado`).
 - **Autenticación y Verificación por Correo Electrónico (SMTP):**
   - Registro de operadores con cifrado de contraseñas (`bcryptjs`).
   - Confirmación obligatoria de correo mediante código OTP de 6 dígitos y enlace directo con expiración de 15 minutos (`nodemailer`).
   - Inicio de sesión con tokens JWT (`jsonwebtoken`), reenvío de códigos con cooldown y recuperación/restablecimiento de contraseña por correo.
-- **Panel de Administrador Protegido (`02 / GESTIÓN RACK` y `03 / REGISTROS DB`):**
+- **Panel de Administrador Protegido (`02 / GESTIÓN RACK`):**
   - Gestión completa del rack: montar nuevos nodos (el simulador les asigna carga automáticamente), desmontaje lógico (*soft delete*), restauración y purga permanente con confirmación.
   - Control dinámico del intervalo global de muestreo del simulador e inyección manual de muestras de telemetría.
-  - Explorador de tablas y vistas de PostgreSQL (`latest_metrics`, `metrics`, `metrics_24h_avg`, `cluster_nodes`, `admin_users`) con búsqueda instantánea y exportación a JSON/CSV.
 - **Arquitectura Unificada de 2 Contenedores:** Una sola aplicación Node.js/Express (`hcm-app`) sirve la SPA, expone la API REST y ejecuta el simulador multi-nodo concurrente junto a `hcm-postgres`.
 - **Accesibilidad (WCAG AA):** `skip-link`, roles ARIA (`tablist`, `dialog`, `status`, `log`), navegación completa por teclado (`Enter`/`Space`/`Escape`), contraste calibrado y soporte `prefers-reduced-motion`.
 
@@ -32,9 +32,8 @@ Observatorio de telemetría en tiempo real para clusters de mini PCs y servidore
 │                                                   Puertos: 3000 / 8080 │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
 │  │                Frontend SPA Unificado (frontend/)                │  │
-│  │  • 01 / RACK LIVE     : Observatorio público (solo lectura)      │  │
+│  │  • 01 / RACK LIVE     : Observatorio público + export JSON/CSV   │  │
 │  │  • 02 / GESTIÓN RACK  : Inventario CRUD y control (Admin JWT)    │  │
-│  │  • 03 / REGISTROS DB  : Inspector PostgreSQL y export (Admin)    │  │
 │  └──────────────────────────────────────────────────────────────────┘  │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
 │  │                    API REST & Seguridad                          │  │
@@ -107,7 +106,7 @@ docker compose up -d --build -V
 No existen credenciales predefinidas:
 1. Haz clic en **ACCESO ADMIN** en la barra superior.
 2. Selecciona **Crear cuenta de operador** e ingresa tu nombre, correo electrónico y contraseña (mínimo 8 caracteres).
-3. Confirma tu cuenta ingresando el código de **6 dígitos** enviado a tu correo (o haciendo clic en el botón del mismo mensaje) para habilitar las pestañas **02 / GESTIÓN RACK** y **03 / REGISTROS DB**.
+3. Confirma tu cuenta ingresando el código de **6 dígitos** enviado a tu correo (o haciendo clic en el botón del mismo mensaje) para habilitar la pestaña **02 / GESTIÓN RACK**.
 
 ---
 
@@ -134,6 +133,7 @@ Cualquier nodo nuevo que montes desde el Panel Admin recibe automáticamente un 
 - `GET /api/cluster/overview` - Instantánea consolidada del cluster (nodos, últimas métricas, sparklines SVG de 24 puntos, promedios 24h y configuración).
 - `GET /api/nodes` - Lista de nodos activos.
 - `GET /api/metrics/latest` - Últimas métricas por nodo activo.
+- `GET /api/metrics/recent?limit=250&host_id=` - Logs recientes de métricas de simulación de nodos activos (opcionalmente filtrados por nodo).
 - `GET /api/metrics/history/:host_id?limit=40` - Historial cronológico de un nodo.
 - `GET /api/metrics/summary` - Resumen estadístico de las últimas 24 horas.
 - `GET /api/stats` - Estadísticas generales del cluster.
@@ -159,7 +159,6 @@ Cualquier nodo nuevo que montes desde el Panel Admin recibe automáticamente un 
 - `DELETE /api/nodes/:host_id` - Desmontaje lógico (*soft delete*) o `?permanent=true` para purga permanente.
 - `POST /api/nodes/:host_id/restore` - Restaura un nodo desmontado.
 - `POST /api/metrics/manual` - Inserta una muestra manual de telemetría.
-- `GET /api/metrics/recent?limit=100` - Consulta los registros más recientes de `metrics`.
 - `POST /api/settings/metrics-interval` - Cambia en caliente la frecuencia del simulador (2000–60000 ms).
 
 ---

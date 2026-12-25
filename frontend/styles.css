@@ -901,7 +901,7 @@ body {
 .log-line.is-ok .log-ts { color: var(--phosphor); }
 
 /* ==========================================================================
-   PANEL DE ADMINISTRADOR Y REGISTROS DB
+   PANEL DE ADMINISTRADOR
    ========================================================================== */
 .admin-banner {
     display: flex;
@@ -1003,8 +1003,7 @@ body {
 }
 
 .field input,
-.field select,
-.db-search-group input {
+.field select {
     background: var(--bg-base);
     border: 1px solid var(--border-strong);
     color: var(--text-primary);
@@ -1017,8 +1016,7 @@ body {
 }
 
 .field input:focus,
-.field select:focus,
-.db-search-group input:focus {
+.field select:focus {
     outline: none;
     border-color: var(--phosphor);
 }
@@ -1039,8 +1037,7 @@ body {
 .btn-primary,
 .btn-secondary,
 .btn-danger,
-.btn-ghost-xs,
-.chip-btn {
+.btn-ghost-xs {
     font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 700;
@@ -1184,57 +1181,28 @@ body {
     font-size: 12px;
 }
 
-/* Toolbar Registros DB */
-.db-toolbar {
+/* Barra de Exportación de Logs en Rack Live */
+.rack-export-bar {
     display: flex;
-    justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 10px;
+    gap: 8px;
 }
 
-.db-dataset-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
+.rack-export-bar .btn-ghost-xs {
+    background: var(--bg-panel);
+    padding: 5px 10px;
 }
 
-.chip-btn {
-    background: var(--bg-base);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    padding: 6px 10px;
-}
-
-.chip-btn.is-active {
-    background: var(--phosphor-dim);
-    border-color: rgba(16, 185, 129, 0.45);
+.rack-export-bar .btn-ghost-xs:hover:not(:disabled) {
+    border-color: var(--phosphor);
     color: var(--phosphor);
+    background: var(--bg-elevated);
 }
 
-.db-search-group {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-}
-
-.db-search-group input {
-    min-width: 220px;
-    padding: 7px 10px;
-    font-size: 12px;
-}
-
-.db-meta-line {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    color: var(--text-muted);
-    margin-bottom: 10px;
-}
-
-.db-actions-bar {
-    display: flex;
-    gap: 8px;
+.rack-export-bar .btn-ghost-xs:disabled {
+    opacity: 0.5;
+    cursor: wait;
 }
 
 /* ==========================================================================

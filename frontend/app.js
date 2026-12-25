@@ -13,8 +13,7 @@ const state = {
     overview: null,
     historyCache: {},
     lastEventFlags: {},
-    dbDataset: 'latest',
-    dbRows: [],
+    isExporting: false,
     resendCooldownTimer: null,
     confirmCallback: null
 };
@@ -166,9 +165,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     startPolling();
 
     // Soportar hash #admin si viene redirigido desde /database
-    if (window.location.hash === '#admin' || window.location.hash === '#db') {
-        const target = window.location.hash === '#db' ? 'db' : 'admin';
-        switchTab(target);
+    if (window.location.hash === '#admin') {
+        switchTab('admin');
     }
 });
 
@@ -245,19 +243,9 @@ function bindEvents() {
     document.getElementById('manualMetricForm').addEventListener('submit', handleManualMetric);
     document.getElementById('refreshInventoryBtn').addEventListener('click', loadAdminInventory);
 
-    // DB Inspector actions
-    document.querySelectorAll('[data-dataset]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('[data-dataset]').forEach(b => b.classList.remove('is-active'));
-            btn.classList.add('is-active');
-            state.dbDataset = btn.dataset.dataset;
-            loadDbDataset();
-        });
-    });
-    document.getElementById('dbSearchInput').addEventListener('input', renderDbTable);
-    document.getElementById('refreshDbBtn').addEventListener('click', loadDbDataset);
-    document.getElementById('exportJsonBtn').addEventListener('click', () => exportDbData('json'));
-    document.getElementById('exportCsvBtn').addEventListener('click', () => exportDbData('csv'));
+    // Exportación de logs de métricas en Rack Live
+    document.getElementById('exportJsonBtn').addEventListener('click', () => exportMetricsLogs('json'));
+    document.getElementById('exportCsvBtn').addEventListener('click', () => exportMetricsLogs('csv'));
 
     // Sesión expirada global
     window.addEventListener('hcm:unauthorized', () => {
@@ -593,7 +581,7 @@ function detectStreamEvents(nodes) {
 // Navegación por Pestañas y Control de Acceso
 // ============================================================================
 function switchTab(tabName) {
-    if ((tabName === 'admin' || tabName === 'db') && !state.user) {
+    if (tabName === 'admin' && !state.user) {
         state.pendingTab = tabName;
         openAuthModal('login');
         return;
@@ -615,8 +603,6 @@ function switchTab(tabName) {
 
     if (tabName === 'admin') {
         loadAdminInventory();
-    } else if (tabName === 'db') {
-        loadDbDataset();
     }
 }
 
@@ -665,7 +651,6 @@ function updateAuthUi() {
     const authBtn = document.getElementById('authTriggerBtn');
     const authLabel = document.getElementById('authBtnLabel');
     const adminLock = document.getElementById('adminLockBadge');
-    const dbLock = document.getElementById('dbLockBadge');
     const adminChip = document.getElementById('adminUserChip');
 
     if (state.user) {
@@ -673,16 +658,12 @@ function updateAuthUi() {
         authLabel.textContent = `${state.user.name.split(' ')[0].toUpperCase()} · SALIR`;
         adminLock.textContent = 'ADMIN';
         adminLock.classList.add('is-unlocked');
-        dbLock.textContent = 'ADMIN';
-        dbLock.classList.add('is-unlocked');
         adminChip.textContent = `${state.user.name} (${state.user.email})`;
     } else {
         authBtn.classList.remove('is-authenticated');
         authLabel.textContent = 'ACCESO ADMIN';
         adminLock.textContent = 'LOCK';
         adminLock.classList.remove('is-unlocked');
-        dbLock.textContent = 'LOCK';
-        dbLock.classList.remove('is-unlocked');
     }
 }
 
@@ -1061,107 +1042,160 @@ function closeConfirmModal() {
 }
 
 // ============================================================================
-// Panel Administrador: Inspector de Registros DB (Tab 03)
+// Exportación de Logs de Métricas de Simulación (RACK LIVE)
 // ============================================================================
-async function loadDbDataset() {
-    const tbody = document.getElementById('dbTableBody');
-    const thead = document.getElementById('dbTableHead');
-    thead.innerHTML = '';
-    tbody.innerHTML = '<tr><td class="empty-cell">Consultando PostgreSQL...</td></tr>';
+function toFixedNum(value, decimals = 2) {
+    if (value === null || value === undefined || value === '') return null;
+    const n = Number(value);
+    return Number.isNaN(n) ? null : Number(n.toFixed(decimals));
+}
+
+function getSeverityLabel(row) {
+    const sev = getNodeSeverity(row);
+    if (sev === 'crit') return 'CRITICAL';
+    if (sev === 'warn') return 'WARN';
+    if (sev === 'ok') return 'NOMINAL';
+    return 'OFFLINE';
+}
+
+function normalizeMetricLog(row) {
+    const rawTs = row.timestamp || row.last_seen || new Date().toISOString();
+    const parsedTs = new Date(rawTs);
+    const isoTs = Number.isNaN(parsedTs.getTime()) ? String(rawTs) : parsedTs.toISOString();
+    return {
+        timestamp: isoTs,
+        host_id: row.host_id || '',
+        hostname: row.hostname || row.host_id || '',
+        severity: getSeverityLabel(row),
+        cpu_usage_pct: toFixedNum(row.cpu_usage, 2),
+        ram_used_gb: toFixedNum(row.ram_used_gb, 2),
+        ram_usage_pct: toFixedNum(row.ram_usage_percent, 2),
+        temperature_c: toFixedNum(row.temperature, 2),
+        disk_used_gb: toFixedNum(row.disk_used_gb, 2),
+        disk_usage_pct: toFixedNum(row.disk_usage_percent, 2),
+        network_in_mbps: toFixedNum(row.network_in_mbps, 2),
+        network_out_mbps: toFixedNum(row.network_out_mbps, 2),
+        uptime_hours: row.uptime_hours !== null && row.uptime_hours !== undefined && row.uptime_hours !== ''
+            ? parseInt(row.uptime_hours, 10)
+            : null
+    };
+}
+
+async function exportMetricsLogs(format) {
+    if (state.isExporting) return;
+
+    const jsonBtn = document.getElementById('exportJsonBtn');
+    const csvBtn = document.getElementById('exportCsvBtn');
+    const scopeEl = document.getElementById('exportScopeSelect');
+    const scope = scopeEl ? scopeEl.value : 'all';
+    const hostId = scope === 'selected' && state.selectedHostId ? state.selectedHostId : '';
+
+    state.isExporting = true;
+    if (jsonBtn) jsonBtn.disabled = true;
+    if (csvBtn) csvBtn.disabled = true;
 
     try {
         let rows = [];
-        if (state.dbDataset === 'latest') {
-            const res = await api.metrics.getLatest();
+        try {
+            const res = await api.metrics.getRecent(250, hostId);
             rows = res.data || [];
-        } else if (state.dbDataset === 'recent') {
-            const res = await api.metrics.getRecent(100);
-            rows = res.data || [];
-        } else if (state.dbDataset === 'summary') {
-            const res = await api.metrics.getSummary();
-            rows = res.data || [];
-        } else if (state.dbDataset === 'nodes') {
-            const res = await api.nodes.getAll();
-            rows = res.data || [];
-        } else if (state.dbDataset === 'users') {
-            const res = await api.auth.users();
-            rows = res.data || [];
+        } catch {
+            rows = [];
         }
 
-        state.dbRows = rows;
-        renderDbTable();
+        if (rows.length === 0 && Array.isArray(state.overview?.nodes)) {
+            rows = state.overview.nodes.filter(n =>
+                n.cpu_usage !== null &&
+                n.cpu_usage !== undefined &&
+                (!hostId || n.host_id === hostId)
+            );
+        }
+
+        if (rows.length === 0) {
+            showToast('No hay logs de métricas disponibles para exportar.', true);
+            return;
+        }
+
+        const logs = rows.map(normalizeMetricLog);
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        const scopeLabel = hostId || 'cluster';
+        const filename = `hcm-metrics-logs-${scopeLabel}-${stamp}.${format}`;
+
+        let content = '';
+        let mime = 'application/json;charset=utf-8';
+
+        if (format === 'json') {
+            const rawSummary = Array.isArray(state.overview?.summary24h)
+                ? state.overview.summary24h.filter(s => !hostId || s.host_id === hostId)
+                : [];
+            const summary24h = rawSummary.map(s => ({
+                host_id: s.host_id,
+                hostname: s.hostname || s.host_id,
+                avg_cpu_pct: toFixedNum(s.avg_cpu, 2),
+                avg_ram_pct: toFixedNum(s.avg_ram, 2),
+                avg_temp_c: toFixedNum(s.avg_temp, 2),
+                min_temp_c: toFixedNum(s.min_temp, 2),
+                max_temp_c: toFixedNum(s.max_temp, 2),
+                samples_24h: parseInt(s.samples, 10) || 0
+            }));
+
+            const payload = {
+                exported_at: new Date().toISOString(),
+                source: 'HCM // Rack Live Telemetry',
+                simulator_enabled: Boolean(state.overview?.settings?.simulator_enabled ?? true),
+                sampling_interval_ms: state.overview?.settings?.metrics_interval_ms ?? null,
+                scope: scopeLabel,
+                records_count: logs.length,
+                summary_24h: summary24h,
+                metrics_logs: logs
+            };
+            content = JSON.stringify(payload, null, 2);
+        } else {
+            mime = 'text/csv;charset=utf-8';
+            const cols = [
+                'timestamp',
+                'host_id',
+                'hostname',
+                'severity',
+                'cpu_usage_pct',
+                'ram_used_gb',
+                'ram_usage_pct',
+                'temperature_c',
+                'disk_used_gb',
+                'disk_usage_pct',
+                'network_in_mbps',
+                'network_out_mbps',
+                'uptime_hours'
+            ];
+            const escapeCsv = (v) => {
+                if (v === null || v === undefined) return '';
+                const str = String(v);
+                return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+            };
+            const lines = [
+                cols.join(','),
+                ...logs.map(row => cols.map(c => escapeCsv(row[c])).join(','))
+            ];
+            content = `\uFEFF${lines.join('\n')}`;
+        }
+
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+
+        appendConsoleLog(`Logs exportados (${logs.length} muestras) → ${filename}`, 'ok');
+        showToast(`Exportado ${filename}`);
     } catch (error) {
-        tbody.innerHTML = `<tr><td class="empty-cell">Error cargando registros: ${esc(error.message)}</td></tr>`;
+        showToast(error.message || 'Error al exportar los logs de métricas.', true);
+    } finally {
+        state.isExporting = false;
+        if (jsonBtn) jsonBtn.disabled = false;
+        if (csvBtn) csvBtn.disabled = false;
     }
-}
-
-function renderDbTable() {
-    const thead = document.getElementById('dbTableHead');
-    const tbody = document.getElementById('dbTableBody');
-    const meta = document.getElementById('dbMetaLine');
-    const query = document.getElementById('dbSearchInput').value.trim().toLowerCase();
-
-    const filtered = query
-        ? state.dbRows.filter(row => JSON.stringify(row).toLowerCase().includes(query))
-        : state.dbRows;
-
-    meta.textContent = `${filtered.length} registros mostrados (de ${state.dbRows.length} totales)`;
-
-    if (filtered.length === 0) {
-        thead.innerHTML = '';
-        tbody.innerHTML = '<tr><td class="empty-cell">Sin coincidencias en el conjunto de datos</td></tr>';
-        return;
-    }
-
-    const columns = Object.keys(filtered[0]);
-    thead.innerHTML = `<tr>${columns.map(col => `<th>${esc(col.toUpperCase())}</th>`).join('')}</tr>`;
-
-    tbody.innerHTML = filtered.map(row => {
-        return `<tr>${columns.map(col => {
-            let val = row[col];
-            if (col.includes('timestamp') || col.endsWith('_at')) {
-                val = val ? fmtTime(val) : 'NULL';
-            } else if (val === null || val === undefined) {
-                val = 'NULL';
-            } else if (typeof val === 'number' && !Number.isInteger(val)) {
-                val = val.toFixed(2);
-            }
-            return `<td>${esc(val)}</td>`;
-        }).join('')}</tr>`;
-    }).join('');
-}
-
-function exportDbData(format) {
-    if (!state.dbRows || state.dbRows.length === 0) {
-        showToast('No hay registros cargados para exportar.', true);
-        return;
-    }
-
-    let content = '';
-    let mime = 'application/json';
-    const filename = `hcm-${state.dbDataset}-${Date.now()}.${format}`;
-
-    if (format === 'json') {
-        content = JSON.stringify(state.dbRows, null, 2);
-    } else {
-        mime = 'text/csv;charset=utf-8';
-        const cols = Object.keys(state.dbRows[0]);
-        const escapeCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-        const lines = [
-            cols.join(','),
-            ...state.dbRows.map(r => cols.map(c => escapeCsv(r[c])).join(','))
-        ];
-        content = lines.join('\n');
-    }
-
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    showToast(`Exportado ${filename}`);
 }

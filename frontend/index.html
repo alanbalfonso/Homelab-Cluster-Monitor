@@ -50,18 +50,6 @@
                     <span id="adminTabLabel">GESTIÓN RACK</span>
                     <span class="lock-tag" id="adminLockBadge" aria-label="Requiere autenticación">LOCK</span>
                 </button>
-                <button
-                    type="button"
-                    class="nav-tab"
-                    id="tab-db"
-                    role="tab"
-                    aria-selected="false"
-                    aria-controls="panel-db"
-                    data-tab="db">
-                    <span class="tab-idx">03</span>
-                    <span>REGISTROS DB</span>
-                    <span class="lock-tag" id="dbLockBadge" aria-label="Requiere autenticación">LOCK</span>
-                </button>
             </nav>
 
             <div class="topbar-actions">
@@ -143,8 +131,17 @@
                             <h1 class="panel-title">HARDWARE RACK // UNIDADES ACTIVAS</h1>
                             <span class="panel-badge" id="simModeBadge">SIMULADOR: --</span>
                         </div>
-                        <div class="panel-meta">
-                            <span>Modo lectura · Selecciona una unidad para inspeccionar</span>
+                        <div class="rack-export-bar" role="group" aria-label="Exportar logs de métricas de simulación">
+                            <div class="control-inline">
+                                <label for="exportScopeSelect" class="sr-only">Alcance de logs a exportar</label>
+                                <span class="control-prefix" aria-hidden="true">LOGS</span>
+                                <select id="exportScopeSelect" class="select-compact" aria-label="Alcance de exportación de métricas">
+                                    <option value="all" selected>Cluster completo</option>
+                                    <option value="selected">Nodo seleccionado</option>
+                                </select>
+                            </div>
+                            <button type="button" class="btn-ghost-xs" id="exportJsonBtn" title="Exportar logs de métricas importantes en JSON">EXPORTAR JSON</button>
+                            <button type="button" class="btn-ghost-xs" id="exportCsvBtn" title="Exportar logs de métricas importantes en CSV">EXPORTAR CSV</button>
                         </div>
                     </div>
 
@@ -360,50 +357,6 @@
                         </thead>
                         <tbody id="inventoryBody">
                             <tr><td colspan="7" class="empty-cell">Cargando inventario...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </section>
-
-        <!-- =========================================================
-             TAB 03: PANEL DE ADMINISTRADOR - REGISTROS DE BASE DE DATOS
-             ========================================================= -->
-        <section id="panel-db" class="tab-panel" role="tabpanel" aria-labelledby="tab-db" hidden>
-            <div class="admin-banner">
-                <div>
-                    <div class="inspector-eyebrow">AUDITORÍA Y EXPLORACIÓN POSTGRESQL</div>
-                    <h1 class="panel-title">REGISTROS CRUDOS DE BASE DE DATOS</h1>
-                </div>
-                <div class="db-actions-bar">
-                    <button type="button" class="btn-ghost-xs" id="exportJsonBtn">EXPORTAR JSON</button>
-                    <button type="button" class="btn-ghost-xs" id="exportCsvBtn">EXPORTAR CSV</button>
-                </div>
-            </div>
-
-            <div class="panel-box">
-                <div class="db-toolbar">
-                    <div class="db-dataset-tabs" role="group" aria-label="Seleccionar tabla o vista">
-                        <button type="button" class="chip-btn is-active" data-dataset="latest">latest_metrics</button>
-                        <button type="button" class="chip-btn" data-dataset="recent">metrics (últimas 100)</button>
-                        <button type="button" class="chip-btn" data-dataset="summary">metrics_24h_avg</button>
-                        <button type="button" class="chip-btn" data-dataset="nodes">cluster_nodes</button>
-                        <button type="button" class="chip-btn" data-dataset="users">admin_users</button>
-                    </div>
-                    <div class="db-search-group">
-                        <label for="dbSearchInput" class="sr-only">Filtrar registros</label>
-                        <input type="search" id="dbSearchInput" placeholder="Filtrar por host, IP, correo...">
-                        <button type="button" class="btn-secondary" id="refreshDbBtn">RECARGAR</button>
-                    </div>
-                </div>
-
-                <div class="db-meta-line" id="dbMetaLine">0 registros cargados</div>
-
-                <div class="table-scroll">
-                    <table class="data-table" id="dbInspectorTable">
-                        <thead id="dbTableHead"></thead>
-                        <tbody id="dbTableBody">
-                            <tr><td class="empty-cell">Selecciona un conjunto de datos</td></tr>
                         </tbody>
                     </table>
                 </div>
