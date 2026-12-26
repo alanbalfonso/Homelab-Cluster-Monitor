@@ -1,10 +1,12 @@
-const pool = require('../config/database');
 const { PC_PROFILES } = require('./profiles');
 const MetricsGenerator = require('./metricsGenerator');
 
+const REQUEST_TIMEOUT_MS = 5000;
+
 class SimulatorService {
     constructor() {
-        this.intervalMs = parseInt(process.env.METRICS_INTERVAL || '5000', 10);
+        this.apiUrl = (process.env.API_URL || 'http://localhost:3000').replace(/\/+$/, '');
+        this.intervalMs = parseInt(process.env.METRICS_INTERVAL || '5000', 10) || 5000;
         this.timer = null;
         this.iteration = 0;
         this.generators = new Map();
@@ -35,13 +37,20 @@ class SimulatorService {
         };
     }
 
+    _fetchWithTimeout(url, options = {}) {
+        return fetch(url, {
+            ...options,
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        });
+    }
+
     start() {
         if (this.isRunning) return;
 
         this.isRunning = true;
-        console.log(`🚀 Simulador interno iniciado (Intervalo: ${this.intervalMs} ms)`);
+        console.log(`🚀 Simulador worker iniciado (API: ${this.apiUrl}, Intervalo inicial: ${this.intervalMs} ms)`);
 
-        setTimeout(() => {
+        this.timer = setTimeout(() => {
             this.tick();
         }, 1500);
     }
@@ -52,7 +61,7 @@ class SimulatorService {
             this.timer = null;
         }
         this.isRunning = false;
-        console.log('🛑 Simulador interno detenido');
+        console.log('🛑 Simulador worker detenido');
     }
 
     setInterval(newIntervalMs) {
@@ -64,11 +73,27 @@ class SimulatorService {
         }
 
         console.log(`⏱️ Intervalo del simulador actualizado a ${newIntervalMs} ms`);
+    }
 
-        if (this.isRunning) {
-            if (this.timer) clearTimeout(this.timer);
-            this.timer = setTimeout(() => this.tick(), this.intervalMs);
+    async _syncIntervalFromApi() {
+        const res = await this._fetchWithTimeout(`${this.apiUrl}/api/settings/metrics-interval`);
+        if (!res.ok) return;
+
+        const payload = await res.json();
+        const remoteInterval = parseInt(payload?.metrics_interval_ms, 10);
+        if (!isNaN(remoteInterval) && remoteInterval !== this.intervalMs) {
+            this.setInterval(remoteInterval);
         }
+    }
+
+    async _fetchActiveNodes() {
+        const res = await this._fetchWithTimeout(`${this.apiUrl}/api/nodes`);
+        if (!res.ok) {
+            throw new Error(`GET /api/nodes respondió ${res.status}`);
+        }
+
+        const payload = await res.json();
+        return Array.isArray(payload?.data) ? payload.data : [];
     }
 
     async tick() {
@@ -77,11 +102,15 @@ class SimulatorService {
         this.iteration++;
 
         try {
-            const { rows: activeNodes } = await pool.query(
-                `SELECT host_id, hostname, cpu_cores, ram_total_gb, disk_total_gb
-                 FROM cluster_nodes
-                 WHERE deleted_at IS NULL`
-            );
+            await this._syncIntervalFromApi();
+            const activeNodes = await this._fetchActiveNodes();
+
+            const activeIds = new Set(activeNodes.map(node => node.host_id));
+            for (const hostId of this.generators.keys()) {
+                if (!activeIds.has(hostId)) {
+                    this.generators.delete(hostId);
+                }
+            }
 
             let insertedCount = 0;
 
@@ -94,36 +123,24 @@ class SimulatorService {
                 const generator = this.generators.get(node.host_id);
                 const m = generator.generate(node.host_id, this.iteration);
 
-                const query = `
-                    INSERT INTO metrics (
-                        host_id, cpu_usage, ram_used_gb, ram_usage_percent,
-                        temperature, disk_used_gb, disk_usage_percent,
-                        network_in_mbps, network_out_mbps, uptime_hours
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-                `;
+                const res = await this._fetchWithTimeout(`${this.apiUrl}/api/metrics`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(m)
+                });
 
-                const values = [
-                    m.host_id,
-                    m.cpu_usage,
-                    m.ram_used_gb,
-                    m.ram_usage_percent,
-                    m.temperature,
-                    m.disk_used_gb,
-                    m.disk_usage_percent,
-                    m.network_in_mbps,
-                    m.network_out_mbps,
-                    m.uptime_hours
-                ];
-
-                await pool.query(query, values);
-                insertedCount++;
+                if (res.ok) {
+                    insertedCount++;
+                } else {
+                    console.warn(`[Simulador] POST /api/metrics para ${node.host_id} respondió ${res.status}`);
+                }
             }
 
             if (this.iteration === 1 || this.iteration % 12 === 0) {
-                console.log(`[Simulador] Ingestadas métricas para ${insertedCount} nodos (ciclo #${this.iteration})`);
+                console.log(`[Simulador] Enviadas métricas vía API para ${insertedCount}/${activeNodes.length} nodos (ciclo #${this.iteration})`);
             }
         } catch (error) {
-            console.warn(`[Simulador] Esperando disponibilidad de la BD: ${error.message}`);
+            console.warn(`[Simulador] Esperando API en ${this.apiUrl}: ${error.message}`);
         } finally {
             if (this.isRunning) {
                 this.timer = setTimeout(() => this.tick(), this.intervalMs);

@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "hcm.fullname" . }}-app
+  namespace: {{ include "hcm.namespace" . }}
+spec:
+  replicas: {{ .Values.app.replicas }}
+  selector:
+    matchLabels:
+      app: {{ include "hcm.fullname" . }}-app
+  template:
+    metadata:
+      labels:
+        app: {{ include "hcm.fullname" . }}-app
+    spec:
+      containers:
+        - name: hcm-app
+          image: "{{ .Values.images.app.repository }}:{{ .Values.images.app.tag }}"
+          imagePullPolicy: {{ .Values.images.app.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.app.service.targetPort }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.app.service.targetPort }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.app.service.targetPort }}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          envFrom:
+            - configMapRef:
+                name: {{ include "hcm.fullname" . }}-config
+            - secretRef:
+                name: {{ include "hcm.fullname" . }}-secrets

@@ -10,6 +10,9 @@ app:
     targetPort: 3000
     nodePort: 30080
 
+simulator:
+  enabled: true
+
 postgres:
   replicas: 1
   persistence:

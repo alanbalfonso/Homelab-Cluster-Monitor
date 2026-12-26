@@ -1,26 +1,25 @@
+{{- if .Values.simulator.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "hcm.fullname" . }}-app
+  name: {{ include "hcm.fullname" . }}-simulator
   namespace: {{ include "hcm.namespace" . }}
 spec:
-  replicas: {{ .Values.app.replicas }}
+  replicas: 1
   selector:
     matchLabels:
-      app: {{ include "hcm.fullname" . }}-app
+      app: {{ include "hcm.fullname" . }}-simulator
   template:
     metadata:
       labels:
-        app: {{ include "hcm.fullname" . }}-app
+        app: {{ include "hcm.fullname" . }}-simulator
     spec:
       containers:
-        - name: hcm-app
+        - name: hcm-simulator
           image: "{{ .Values.images.app.repository }}:{{ .Values.images.app.tag }}"
           imagePullPolicy: {{ .Values.images.app.pullPolicy }}
-          ports:
-            - containerPort: {{ .Values.app.service.targetPort }}
+          command: ["node", "simulator/worker.js"]
           envFrom:
             - configMapRef:
                 name: {{ include "hcm.fullname" . }}-config
-            - secretRef:
-                name: {{ include "hcm.fullname" . }}-secrets
+{{- end }}

@@ -9,7 +9,6 @@ const statsRoutes = require('./routes/stats');
 const settingsRoutes = require('./routes/settings');
 const clusterRoutes = require('./routes/cluster');
 const { healthCheck } = require('./controllers/statsController');
-const simulatorService = require('./simulator/simulatorService');
 
 const app = express();
 
@@ -42,7 +41,7 @@ app.get('/api/health', healthCheck);
 // Endpoint de información de la API
 app.get('/api', (req, res) => {
     res.json({
-        name: 'HCM Unified App (Observatorio & Panel Admin)',
+        name: 'HCM Web & API Server',
         version: '3.0.0',
         status: 'running',
         simulator_enabled: process.env.ENABLE_SIMULATOR !== 'false',
@@ -98,13 +97,6 @@ app.listen(PORT, '0.0.0.0', async () => {
     `);
 
     await initDb();
-
-    const enableSimulator = process.env.ENABLE_SIMULATOR !== 'false';
-    if (enableSimulator) {
-        simulatorService.start();
-    } else {
-        console.log('ℹ️  Simulador deshabilitado (modo agente real)');
-    }
 });
 
 module.exports = app;

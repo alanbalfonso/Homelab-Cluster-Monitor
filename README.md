@@ -19,7 +19,7 @@ Observatorio de telemetría en tiempo real para clusters de mini PCs y servidore
 - **Panel de Administrador Protegido (`02 / GESTIÓN RACK`):**
   - Gestión completa del rack: montar nuevos nodos (el simulador les asigna carga automáticamente), desmontaje lógico (*soft delete*), restauración y purga permanente con confirmación.
   - Control dinámico del intervalo global de muestreo del simulador e inyección manual de muestras de telemetría.
-- **Arquitectura Unificada de 2 Contenedores:** Una sola aplicación Node.js/Express (`hcm-app`) sirve la SPA, expone la API REST y ejecuta el simulador multi-nodo concurrente junto a `hcm-postgres`.
+- **Arquitectura Web + Worker + BD (3 contenedores, 1 sola imagen propia):** `hcm-app` (Express + SPA estática, 100% stateless y escalable), `hcm-simulator` (worker independiente que reutiliza `hcm-app:latest` y reporta vía HTTP `POST /api/metrics`) y `hcm-postgres` (PostgreSQL 15).
 - **Accesibilidad (WCAG AA):** `skip-link`, roles ARIA (`tablist`, `dialog`, `status`, `log`), navegación completa por teclado (`Enter`/`Space`/`Escape`), contraste calibrado y soporte `prefers-reduced-motion`.
 
 ---
@@ -28,8 +28,8 @@ Observatorio de telemetría en tiempo real para clusters de mini PCs y servidore
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                      hcm-app (Node.js / Express)                       │
-│                                                   Puertos: 3000 / 8080 │
+│              hcm-app (Web + API · Imagen: hcm-app:latest)              │
+│                                      Puerto: 3000 (Stateless, 1..N)    │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
 │  │                Frontend SPA Unificado (frontend/)                │  │
 │  │  • 01 / RACK LIVE     : Observatorio público + export JSON/CSV   │  │
@@ -40,23 +40,18 @@ Observatorio de telemetría en tiempo real para clusters de mini PCs y servidore
 │  │  • /api/cluster/overview (Público)  • /api/auth/* (JWT + SMTP)   │  │
 │  │  • /api/nodes, /api/metrics, /api/settings, /api/stats           │  │
 │  └─────────────────────────────────┬────────────────────────────────┘  │
-│  ┌─────────────────────────────────▼────────────────────────────────┐  │
-│  │               Motor de Simulación Integrado (Background)         │  │
-│  │  • Genera telemetría concurrente para todos los nodos activos    │  │
-│  │  • Control vía ENABLE_SIMULATOR=true|false                       │  │
-│  └─────────────────────────────────┬────────────────────────────────┘  │
 └────────────────────────────────────┼───────────────────────────────────┘
-                                     │ Pool pg (Puerto 5432)
-                                     ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                        hcm-postgres (PostgreSQL 15)                    │
-│                                                            Puerto 5432 │
-│  • cluster_nodes   : Catálogo de nodos físicos/simulados               │
-│  • metrics         : Serie temporal de telemetría de hardware          │
-│  • admin_users     : Operadores, hashes bcrypt y tokens de correo      │
-│  • latest_metrics  : Vista con el último registro por nodo activo      │
-│  • metrics_24h_avg : Vista de promedios agregados de 24 horas          │
-└────────────────────────────────────────────────────────────────────────┘
+                       ▲             │ Pool pg (Puerto 5432)
+   HTTP POST           │             ▼
+   /api/metrics        │   ┌─────────────────────────────────────────────┐
+┌──────────────────────┴─┐ │      hcm-postgres (PostgreSQL 15)           │
+│ hcm-simulator (Worker) │ │                                Puerto 5432  │
+│ Imagen: hcm-app:latest │ │  • cluster_nodes   : Catálogo de nodos      │
+│ node simulator/worker  │ │  • metrics         : Serie temporal         │
+│ (1 réplica, opcional)  │ │  • admin_users     : Operadores + OTP       │
+└────────────────────────┘ │  • app_settings    : Config persistente     │
+                           │  • latest_metrics / metrics_24h_avg (vistas)│
+                           └─────────────────────────────────────────────┘
 ```
 
 ---
@@ -88,16 +83,16 @@ SMTP_FROM="HCM Monitor <tu_correo@gmail.com>"
 ### 2. Construir y levantar los servicios
 
 ```bash
-docker compose up -d --build -V
+docker compose up -d --build
 ```
 
-*(Si posteriormente modificas variables en `.env`, recarga el contenedor con `docker compose up -d hcm-app`.)*
+*(Si posteriormente modificas variables en `.env`, recarga la aplicación con `docker compose up -d app`. Si deseas operar solo con agentes reales sin el simulador, levanta únicamente `docker compose up -d postgres app` y define `ENABLE_SIMULATOR=false`.)*
 
 ### 3. Acceder al sistema
 
 | Recurso | URL | Acceso |
 |---|---|---|
-| **Observatorio & Panel Admin** | [http://localhost:3000](http://localhost:3000) (o `:8080`) | Público (Admin vía login) |
+| **Observatorio & Panel Admin** | [http://localhost:3000](http://localhost:3000) | Público (Admin vía login) |
 | **API Metadata** | [http://localhost:3000/api](http://localhost:3000/api) | Público |
 | **Health Check** | [http://localhost:3000/health](http://localhost:3000/health) | Público |
 
@@ -122,7 +117,7 @@ Al iniciar por primera vez, PostgreSQL crea 5 nodos base con distintos patrones 
 | `mini-pc-04` | HomeServer-Delta | 4 cores, 8 GB RAM, 256 GB | Picos y ráfagas periódicas | Escritorio - Zona B |
 | `mini-pc-05` | HomeServer-Epsilon | 4 cores, 8 GB RAM, 128 GB | Carga muy baja (IoT Hub) | Estantería - IoT Hub |
 
-Cualquier nodo nuevo que montes desde el Panel Admin recibe automáticamente un perfil de simulación dinámico basado en sus especificaciones de hardware. Si deseas recibir únicamente telemetría de agentes reales vía `POST /api/metrics`, establece `ENABLE_SIMULATOR=false` en `.env`.
+Cualquier nodo nuevo que montes desde el Panel Admin recibe automáticamente un perfil de simulación dinámico basado en sus especificaciones de hardware. Si deseas recibir únicamente telemetría de agentes reales vía `POST /api/metrics`, no levantes el servicio `simulator` (o define `simulator.enabled: false` en Helm) y establece `ENABLE_SIMULATOR=false` en `.env`.
 
 ---
 
@@ -138,7 +133,7 @@ Cualquier nodo nuevo que montes desde el Panel Admin recibe automáticamente un 
 - `GET /api/metrics/summary` - Resumen estadístico de las últimas 24 horas.
 - `GET /api/stats` - Estadísticas generales del cluster.
 - `GET /api/settings/metrics-interval` - Intervalo actual del simulador.
-- `POST /api/metrics` - Ingesta de métricas desde agentes externos.
+- `POST /api/metrics` - Ingesta de métricas desde el worker `hcm-simulator` o agentes externos.
 - `GET /health` - Estado del servidor y conectividad con PostgreSQL.
 
 ### Autenticación y Confirmación por Correo (`/api/auth`)
@@ -159,7 +154,7 @@ Cualquier nodo nuevo que montes desde el Panel Admin recibe automáticamente un 
 - `DELETE /api/nodes/:host_id` - Desmontaje lógico (*soft delete*) o `?permanent=true` para purga permanente.
 - `POST /api/nodes/:host_id/restore` - Restaura un nodo desmontado.
 - `POST /api/metrics/manual` - Inserta una muestra manual de telemetría.
-- `POST /api/settings/metrics-interval` - Cambia en caliente la frecuencia del simulador (2000–60000 ms).
+- `POST /api/settings/metrics-interval` - Persiste en `app_settings` (PostgreSQL) y actualiza en caliente la frecuencia del simulador (2000–60000 ms).
 
 ---
 
@@ -170,6 +165,7 @@ El esquema inicial vive en `backend/init.sql` y `backend/config/initDb.js` verif
 - **`cluster_nodes`:** Catálogo de nodos con `host_id`, `hostname`, `location`, `cpu_cores`, `ram_total_gb`, `disk_total_gb`, `os`, `status` y `deleted_at`.
 - **`metrics`:** Serie temporal de telemetría con índices en `(host_id, timestamp DESC)` y `(timestamp DESC)`.
 - **`admin_users`:** Operadores autenticados, hashes `bcrypt`, estado de verificación y códigos/tokens temporales.
+- **`app_settings`:** Configuración global persistente compartida entre réplicas de `hcm-app` y el worker `hcm-simulator` (por ejemplo `metrics_interval_ms`).
 - **`latest_metrics` (vista):** Última medición registrada por cada nodo activo.
 - **`metrics_24h_avg` (vista):** Promedios y extremos de las últimas 24 horas por nodo.
 
@@ -184,14 +180,18 @@ docker exec -it hcm-postgres psql -U admin -d homelab_monitor
 ## Operación y Comandos Útiles
 
 ```bash
-# Ver logs en tiempo real de la aplicación
-docker compose logs -f hcm-app
+# Ver logs en tiempo real de la aplicación o del simulador
+docker compose logs -f app
+docker compose logs -f simulator
 
 # Recargar variables de entorno (.env) sin reconstruir
-docker compose up -d hcm-app
+docker compose up -d app
 
-# Reconstruir imagen y renovar volumen de dependencias
-docker compose up -d --build -V
+# Levantar solo web + BD (modo agentes reales, sin simulador)
+docker compose up -d postgres app
+
+# Reconstruir la imagen compartida hcm-app:latest
+docker compose up -d --build
 
 # Detener servicios preservando los datos
 docker compose down
@@ -209,7 +209,7 @@ npm --prefix backend run lint
 
 ### Kubernetes (`k8s/`)
 
-Manifiestos preparados para desplegar `hcm-app` y `postgres` con ConfigMap, Secret e Ingress:
+Manifiestos preparados para desplegar `hcm-app` (stateless, escalable), `hcm-simulator` (singleton, 1 réplica) y `postgres` con ConfigMap, Secret e Ingress:
 
 ```bash
 kubectl apply -f k8s/namespace.yaml
@@ -219,11 +219,14 @@ kubectl apply -f k8s/
 ### Helm (`helm/hcm/`)
 
 ```bash
-# Desarrollo
+# Desarrollo (1 réplica de hcm-app + 1 réplica de hcm-simulator)
 helm upgrade --install hcm helm/hcm -f helm/hcm/values-dev.yaml -n homelab-cluster-monitor --create-namespace
 
-# Producción
+# Producción (2 réplicas stateless de hcm-app + 1 réplica de hcm-simulator)
 helm upgrade --install hcm helm/hcm -f helm/hcm/values-prod.yaml -n homelab-cluster-monitor --create-namespace
+
+# Producción solo con agentes reales (sin desplegar hcm-simulator)
+helm upgrade --install hcm helm/hcm -f helm/hcm/values-prod.yaml --set simulator.enabled=false -n homelab-cluster-monitor --create-namespace
 ```
 
 ### GitHub Actions (`.github/workflows/`)
@@ -237,8 +240,8 @@ helm upgrade --install hcm helm/hcm -f helm/hcm/values-prod.yaml -n homelab-clus
 
 ```
 HCM/
-├── docker-compose.yml              # Orquestación de hcm-app + postgres
-├── Dockerfile                      # Imagen unificada (Node 18 Alpine)
+├── docker-compose.yml              # Orquestación de app + simulator + postgres
+├── Dockerfile                      # Imagen compartida hcm-app:latest (Node 18 Alpine)
 ├── .env.example                    # Plantilla de variables de entorno
 ├── README.md                       # Documentación del proyecto
 │
@@ -251,7 +254,7 @@ HCM/
 │   │   ├── clusterController.js    # Endpoint consolidado /api/cluster/overview
 │   │   ├── metricsController.js    # Ingesta, historial y consultas de métricas
 │   │   ├── nodesController.js      # CRUD y restauración de nodos
-│   │   ├── settingsController.js   # Frecuencia dinámica del simulador
+│   │   ├── settingsController.js   # Frecuencia dinámica persistida en app_settings
 │   │   └── statsController.js      # Estadísticas globales y healthcheck
 │   ├── middleware/
 │   │   └── authMiddleware.js       # Validación JWT Bearer
@@ -267,8 +270,9 @@ HCM/
 │   ├── simulator/
 │   │   ├── profiles.js             # Perfiles base de mini-PCs
 │   │   ├── metricsGenerator.js     # Generador de telemetría realista
-│   │   └── simulatorService.js     # Servicio concurrente dinámico
-│   ├── index.js                    # Entrypoint Express
+│   │   ├── simulatorService.js     # Cliente HTTP que reporta a POST /api/metrics
+│   │   └── worker.js               # Entrypoint del contenedor hcm-simulator
+│   ├── index.js                    # Entrypoint Express (Web + API stateless)
 │   ├── init.sql                    # Esquema inicial PostgreSQL
 │   └── package.json
 │
@@ -279,8 +283,8 @@ HCM/
 │   └── js/
 │       └── api.js                  # Cliente HTTP con soporte Bearer JWT
 │
-├── k8s/                            # Manifiestos Kubernetes (hcm-app + postgres)
-├── helm/                           # Chart Helm parametrizado (dev / prod)
+├── k8s/                            # Manifiestos Kubernetes (app, simulator, postgres, ingress)
+├── helm/                           # Chart Helm parametrizado (dev / prod, simulator.enabled)
 └── .github/workflows/              # Pipelines CI/CD
 ```
 
@@ -297,7 +301,8 @@ HCM/
 | `DB_NAME` | `homelab_monitor` | Nombre de la base de datos |
 | `DB_USER` | `admin` | Usuario de PostgreSQL |
 | `DB_PASSWORD` | `admin123` | Contraseña de PostgreSQL |
-| `ENABLE_SIMULATOR` | `true` | Activa el simulador interno multi-nodo |
+| `API_URL` | `http://app:3000` | URL base del servidor `hcm-app` usada por el worker `hcm-simulator` |
+| `ENABLE_SIMULATOR` | `true` | Indica en la UI/API si el modo simulación está activo (`simulator.enabled` en Helm) |
 | `METRICS_INTERVAL` | `5000` | Intervalo de muestreo en ms |
 | `JWT_SECRET` | — | Clave secreta para firmar tokens JWT |
 | `JWT_EXPIRES_IN` | `24h` | Duración de la sesión JWT |

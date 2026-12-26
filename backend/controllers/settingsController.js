@@ -1,6 +1,4 @@
-const simulatorService = require('../simulator/simulatorService');
-
-let metricsIntervalMs = parseInt(process.env.METRICS_INTERVAL || '5000', 10);
+const pool = require('../config/database');
 
 const MIN_INTERVAL_MS = 2000;
 const MAX_INTERVAL_MS = 60000;
@@ -13,7 +11,25 @@ function clampInterval(value) {
     return v;
 }
 
-const getMetricsInterval = (req, res) => {
+const DEFAULT_INTERVAL_MS = clampInterval(process.env.METRICS_INTERVAL || '5000') || 5000;
+
+async function getMetricsIntervalMs() {
+    try {
+        const { rows } = await pool.query(
+            "SELECT value FROM app_settings WHERE key = 'metrics_interval_ms'"
+        );
+        if (rows.length > 0) {
+            return clampInterval(rows[0].value) || DEFAULT_INTERVAL_MS;
+        }
+        return DEFAULT_INTERVAL_MS;
+    } catch (error) {
+        console.warn(`[settings] No se pudo leer metrics_interval_ms, usando ${DEFAULT_INTERVAL_MS} ms: ${error.message}`);
+        return DEFAULT_INTERVAL_MS;
+    }
+}
+
+const getMetricsInterval = async (req, res) => {
+    const metricsIntervalMs = await getMetricsIntervalMs();
     res.json({
         success: true,
         metrics_interval_ms: metricsIntervalMs,
@@ -22,7 +38,7 @@ const getMetricsInterval = (req, res) => {
     });
 };
 
-const updateMetricsInterval = (req, res) => {
+const updateMetricsInterval = async (req, res) => {
     const { metrics_interval_ms } = req.body || {};
     const clamped = clampInterval(metrics_interval_ms);
 
@@ -33,17 +49,29 @@ const updateMetricsInterval = (req, res) => {
         });
     }
 
-    metricsIntervalMs = clamped;
-    simulatorService.setInterval(clamped);
-    console.log(`Intervalo de métricas actualizado a ${metricsIntervalMs} ms (global)`);
+    try {
+        await pool.query(
+            `INSERT INTO app_settings (key, value, updated_at)
+             VALUES ('metrics_interval_ms', $1, CURRENT_TIMESTAMP)
+             ON CONFLICT (key) DO UPDATE
+             SET value = EXCLUDED.value,
+                 updated_at = CURRENT_TIMESTAMP`,
+            [String(clamped)]
+        );
+        console.log(`Intervalo de métricas actualizado a ${clamped} ms (persistido en PostgreSQL)`);
 
-    res.json({
-        success: true,
-        metrics_interval_ms: metricsIntervalMs
-    });
+        res.json({
+            success: true,
+            metrics_interval_ms: clamped
+        });
+    } catch (error) {
+        console.error('Error actualizando metrics_interval_ms:', error);
+        res.status(500).json({
+            success: false,
+            error: error.message
+        });
+    }
 };
-
-const getMetricsIntervalMs = () => metricsIntervalMs;
 
 module.exports = {
     getMetricsInterval,
@@ -52,4 +80,3 @@ module.exports = {
     MIN_INTERVAL_MS,
     MAX_INTERVAL_MS
 };
-

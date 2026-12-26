@@ -12,7 +12,8 @@ const getClusterOverview = async (req, res) => {
             metricsStatsRes,
             nodesRes,
             summaryRes,
-            sparklinesRes
+            sparklinesRes,
+            metricsIntervalMs
         ] = await Promise.all([
             pool.query(`
                 SELECT
@@ -71,7 +72,8 @@ const getClusterOverview = async (req, res) => {
                 ) sub
                 WHERE rn <= 24
                 ORDER BY host_id, timestamp ASC
-            `)
+            `),
+            getMetricsIntervalMs()
         ]);
 
         const sparklines = {};
@@ -106,7 +108,7 @@ const getClusterOverview = async (req, res) => {
             summary24h: summaryRes.rows,
             sparklines,
             settings: {
-                metrics_interval_ms: getMetricsIntervalMs(),
+                metrics_interval_ms: metricsIntervalMs,
                 simulator_enabled: process.env.ENABLE_SIMULATOR !== 'false'
             }
         });

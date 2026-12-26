@@ -49,6 +49,17 @@ CREATE TABLE IF NOT EXISTS admin_users (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Configuración persistente compartida entre réplicas y el worker simulador
+CREATE TABLE IF NOT EXISTS app_settings (
+    key VARCHAR(64) PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO app_settings (key, value)
+VALUES ('metrics_interval_ms', '5000')
+ON CONFLICT (key) DO NOTHING;
+
 -- Insertar nodos del cluster homelab
 INSERT INTO cluster_nodes (host_id, hostname, location, cpu_cores, ram_total_gb, disk_total_gb, os) VALUES
     ('mini-pc-01', 'HomeServer-Alpha', 'Rack Principal - Nivel 1', 8, 16, 512, 'Ubuntu 22.04 LTS'),

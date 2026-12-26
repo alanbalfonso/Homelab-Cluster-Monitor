@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
+    "simulator": "node simulator/worker.js",
     "dev": "nodemon index.js",
     "lint": "eslint ."
   },

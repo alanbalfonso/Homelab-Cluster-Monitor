@@ -1,33 +1,30 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: hcm-app
+  name: hcm-simulator
   namespace: hcm
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: hcm-app
+      app: hcm-simulator
   template:
     metadata:
       labels:
-        app: hcm-app
+        app: hcm-simulator
     spec:
       containers:
-        - name: hcm-app
+        - name: hcm-simulator
           image: hcm-app:latest
           imagePullPolicy: IfNotPresent
-          ports:
-            - containerPort: 3000
+          command: ["node", "simulator/worker.js"]
           resources:
             requests:
-              cpu: "100m"
-              memory: "128Mi"
+              cpu: "50m"
+              memory: "64Mi"
             limits:
-              cpu: "500m"
-              memory: "512Mi"
+              cpu: "200m"
+              memory: "256Mi"
           envFrom:
             - configMapRef:
                 name: hcm-config
-            - secretRef:
-                name: hcm-secrets

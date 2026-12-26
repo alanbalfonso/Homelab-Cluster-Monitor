@@ -12,6 +12,7 @@ data:
   POSTGRES_USER: admin
   PORT: "3000"
   NODE_ENV: production
+  API_URL: "http://hcm-app:80"
   ENABLE_SIMULATOR: "true"
   METRICS_INTERVAL: "5000"
   JWT_EXPIRES_IN: "24h"

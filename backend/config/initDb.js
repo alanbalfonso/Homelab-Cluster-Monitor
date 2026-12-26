@@ -27,6 +27,22 @@ async function initDb() {
             `);
 
             await pool.query(`
+                CREATE TABLE IF NOT EXISTS app_settings (
+                    key VARCHAR(64) PRIMARY KEY,
+                    value TEXT NOT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            `);
+
+            const defaultInterval = String(parseInt(process.env.METRICS_INTERVAL || '5000', 10) || 5000);
+            await pool.query(
+                `INSERT INTO app_settings (key, value)
+                 VALUES ('metrics_interval_ms', $1)
+                 ON CONFLICT (key) DO NOTHING`,
+                [defaultInterval]
+            );
+
+            await pool.query(`
                 CREATE OR REPLACE VIEW latest_metrics AS
                 SELECT DISTINCT ON (m.host_id)
                     m.id,

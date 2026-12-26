@@ -20,6 +20,9 @@ app:
     targetPort: 3000
     nodePort: 30080
 
+simulator:
+  enabled: true
+
 postgres:
   replicas: 1
   service:
@@ -37,7 +40,6 @@ config:
   POSTGRES_USER: admin
   PORT: "3000"
   NODE_ENV: production
-  ENABLE_SIMULATOR: "true"
   METRICS_INTERVAL: "5000"
   JWT_EXPIRES_IN: "24h"
   APP_BASE_URL: "http://localhost:3000"
@@ -102,6 +104,16 @@ postgresInitSql: |
       last_login_at TIMESTAMP,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   );
+
+  CREATE TABLE IF NOT EXISTS app_settings (
+      key VARCHAR(64) PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
+
+  INSERT INTO app_settings (key, value)
+  VALUES ('metrics_interval_ms', '5000')
+  ON CONFLICT (key) DO NOTHING;
 
   INSERT INTO cluster_nodes (host_id, hostname, location, cpu_cores, ram_total_gb, disk_total_gb, os) VALUES
       ('mini-pc-01', 'HomeServer-Alpha', 'Rack Principal - Nivel 1', 8, 16, 512, 'Ubuntu 22.04 LTS'),

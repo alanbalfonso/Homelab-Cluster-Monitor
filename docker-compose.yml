@@ -1,5 +1,5 @@
 services:
-  # Base de datos PostgreSQL
+  # Base de datos PostgreSQL (stateful)
   postgres:
     image: postgres:15-alpine
     container_name: hcm-postgres
@@ -21,11 +21,12 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # Aplicación unificada HCM (Backend API + Frontend Estático + Simulador Integrado)
-  hcm-app:
+  # Aplicación web stateless (Backend API + Frontend Estático)
+  app:
     build:
       context: .
       dockerfile: Dockerfile
+    image: hcm-app:latest
     container_name: hcm-app
     environment:
       DB_HOST: postgres
@@ -48,13 +49,40 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
     ports:
       - "${PORT:-3000}:3000"
-      - "8080:3000" # Compatibilidad: acceso directo tanto por puerto 3000 como por 8080
     volumes:
       - ./backend:/app/backend
       - ./frontend:/app/frontend
       - /app/backend/node_modules
     depends_on:
       postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - hcm-network
+    restart: unless-stopped
+
+  # Worker simulador independiente (reutiliza la misma imagen hcm-app:latest)
+  simulator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: hcm-app:latest
+    container_name: hcm-simulator
+    command: ["node", "simulator/worker.js"]
+    environment:
+      API_URL: http://app:3000
+      METRICS_INTERVAL: ${METRICS_INTERVAL:-5000}
+      NODE_ENV: ${NODE_ENV:-development}
+    volumes:
+      - ./backend:/app/backend
+      - /app/backend/node_modules
+    depends_on:
+      app:
         condition: service_healthy
     networks:
       - hcm-network
